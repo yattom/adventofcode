@@ -3,6 +3,7 @@ import time
 from copy import copy
 from dataclasses import dataclass
 from typing import TypeAlias
+import pytest
 
 
 class DebugPrinter:
@@ -153,6 +154,10 @@ class TestParse:
         assert (1, 2) == (actual.left.left, actual.left.right)
         assert (3, 4) == (actual.right.left, actual.right.right)
 
+    def test_larget_than_9(self):
+        actual, _ = parse('[1,19]')
+        assert (1, 19) == (actual.left, actual.right)
+
 
 def parse(line, idx = 0) -> Pair:
     current_p = p = Pair()
@@ -173,6 +178,9 @@ def parse(line, idx = 0) -> Pair:
                     continue
                 if c in '0123456789':
                     current_p.left = int(c)
+                    if line[idx] in '0123456789':
+                        current_p.left = 10 * current_p.left + int(line[idx])
+                        idx += 1
                     step = 'COMMA'
                     continue
                 raise RuntimeError()
@@ -188,6 +196,9 @@ def parse(line, idx = 0) -> Pair:
                     continue
                 if c in '0123456789':
                     current_p.right = int(c)
+                    if line[idx] in '0123456789':
+                        current_p.right = 10 * current_p.right + int(line[idx])
+                        idx += 1
                     step = 'CLOSE'
                     continue
                 raise RuntimeError()
@@ -209,19 +220,180 @@ class TestExplode:
 
     def test_level_4(self):
         p, _ = parse('[[[[1,2],2],[3,4]],[[5,6],[7,8]]]')
+        assert not explode(p)
+
+    def test_level_5(self):
+        p, _ = parse('[[[[[1,2],3],4],[5,6]],[[7,8],[9,1]]]')
         assert explode(p)
-        assert p.dump() == '[[[0,4],[3,4]],[[5,6],[7,8]]]'
+        assert p.dump() == '[[[[0,5],4],[5,6]],[[7,8],[9,1]]]'
+
+    @pytest.mark.parametrize('input,expected', [
+        ('[1,2]', '[1,2]'),
+        ('[[[[[9,8],1],2],3],4]', '[[[[0,9],2],3],4]'),
+        ('[7,[6,[5,[4,[3,2]]]]]', '[7,[6,[5,[7,0]]]]'),
+        ('[[6,[5,[4,[3,2]]]],1]', '[[6,[5,[7,0]]],3]'),
+        ('[[3,[2,[1,[7,3]]]],[6,[5,[4,[3,2]]]]]', '[[3,[2,[8,0]]],[9,[5,[4,[3,2]]]]]'),
+        ('[[3,[2,[8,0]]],[9,[5,[4,[3,2]]]]]', '[[3,[2,[8,0]]],[9,[5,[7,0]]]]'),
+    ])
+    def test_from_examples(self, input, expected):
+        p, _ = parse(input)
+        explode(p)
+        assert p.dump() == expected
+
+    class TestAddNumber:
+        def test_add_left_1_level_up(self):
+            p, _ = parse('[1,[2,3]]')
+            stack = [(p, 'R'), (p.right, 'S')]
+            target = p.right
+            add_left(stack, 2)
+            assert p.left == 3
+
+        def test_add_left_1_level_up_in_the_middle(self):
+            p, _ = parse('[1,[2,[3,4]]]')
+            stack = [(p, 'R'), (p.right, 'R'), (p.right.right, 'S')]
+            target = p.right.right
+            add_left(stack, 3)
+            assert p.right.left == 2 + 3
+
+        def test_add_left_1_level_and_down(self):
+            p, _ = parse('[1,[[2,3],[4,5]]]')
+            stack = [(p, 'R'), (p.right, 'R'), (p.right.right, 'S')]
+            target = p.right.right
+            add_left(stack, 4)
+            assert p.right.left.right == 3 + 4
+
+
+def test_split():
+    p, _ = parse('[1,[2,[11,4]]]')
+    split(p)
+    assert p.dump() == '[1,[2,[[5,6],4]]]'
+
+
+class TestPairCursor:
+    def test_leftmost_leaf(self):
+        p, _ = parse('[1,[2,[3,4]]]')
+        c = PairCursor(root=p)
+        c.leftmost_leaf()
+        assert 1 == c.value_at()
+
+    def test_traverse_leaf_right(self):
+        p, _ = parse('[1,[2,[3,4]]]')
+        c = PairCursor(root=p)
+        c.leftmost_leaf()
+        c.traverse_leaf_right()
+        assert 2 == c.value_at()
+
+
+class PairCursor:
+    def __init__(self, root: Pair):
+        self._root = self.current = root
+
+    def leftmost_leaf(self):
+        while True:
+            self.current = self.current.left
+            if is_number(self.current):
+                break
+
+    def value_at(self):
+        return self.current
+
+    def traverse_leaf_right(self):
+        self.current = self.current.right
+
+
+
+
+def is_number(target):
+    return type(target) is not Pair
+
+
+def split(pair):
+    p = Pair()
+    p.left = 5
+    p.right = 6
+    pair.right.right.left = p
+
+
+def add_left(stack, add_num):
+    # go up until target's in the right
+    for idx in range(len(stack) - 2, -1, -1):
+        if stack[idx][1] == 'R':
+            pair_under_cursor = stack[idx][0]
+            break
+    else:
+        return  # no left number to add
+
+    # if the pair's left is a number, add here
+    if is_number(pair_under_cursor.left):
+        pair_under_cursor.left += add_num
+        return
+
+    # go down right to find a number
+    pair_under_cursor = pair_under_cursor.left
+    while True:
+        if is_number(pair_under_cursor.right):
+            pair_under_cursor.right += add_num
+            return
+        pair_under_cursor = pair_under_cursor.right
+
+
+def add_right(stack, add_num):
+    # go up until target's in the left
+    for idx in range(len(stack) - 2, -1, -1):
+        if stack[idx][1] == 'L':
+            pair_under_cursor = stack[idx][0]
+            break
+    else:
+        return  # no left number to add
+
+    # if the pair's right is a number, add here
+    if is_number(pair_under_cursor.right):
+        pair_under_cursor.right += add_num
+        return
+
+    # go down left to find a number
+    pair_under_cursor = pair_under_cursor.right
+    while True:
+        if is_number(pair_under_cursor.left):
+            pair_under_cursor.left += add_num
+            return
+        pair_under_cursor = pair_under_cursor.left
+
+
+def replace_with_zero(stack, target):
+    if stack[-1][0] != target:
+        raise RuntimeError()
+
+    if stack[-2][1] == 'L':
+        stack[-2][0].left = 0
+    elif stack[-2][1] == 'R':
+        stack[-2][0].right = 0
+    else:
+        raise RuntimeError()
 
 
 def explode(pair):
     stack = [(pair, 'S')]
+    need = need_to_explode(stack)
+    if not need:
+        return False
+
+    target = stack[-1][0]
+    dp.print(f'pair to explode: {target}')
+    add_left(stack, target.left)
+    add_right(stack, target.right)
+    replace_with_zero(stack, target)
+    return True
+
+
+def need_to_explode(stack: list[tuple[Pair, str]]):
     last = None
     while stack:
         n, d = stack[-1]
         dp.print(stack, n)
         if type(n) is not Pair:
             stack.pop()
-        elif len(stack) >= 4:
+        elif len(stack) >= 5:
             break
         elif d == 'S':
             nn, dd = stack.pop()
@@ -236,8 +408,8 @@ def explode(pair):
     else:
         return False
 
-    dp.print(f'pair to explode: {n}')
     return True
+
 
 def puzzle1(lines: list[str]):
     for l in lines:
@@ -245,7 +417,7 @@ def puzzle1(lines: list[str]):
         while True:
             if explode(p):
                 continue
-            if reduce(p):
+            if split(p):
                 continue
             break
     return magnitude(p)
