@@ -3,6 +3,7 @@ name = "adventofcode"
 version = "0.0.0"
 requires-python = ">=3.15"
 dependencies = [
+    "invoke==3.0.3",
     "ipython==9.19.1",
     "mypy==2.4.1",
     "pytest==9.2.0",
@@ -10,5 +11,12 @@ dependencies = [
 ]
 
 [tool.uv]
-package = false
 exclude-newer = "2 days"
+
+[tool.uv.build-backend]
+module-name = "aoc"
+module-root = ""
+
+[build-system]
+requires = ["uv_build==0.13.6"]
+build-backend = "uv_build"
