@@ -17,3 +17,24 @@ def puzzle(c):
 def test(c):
     """Run pytest in the current directory."""
     c.run("pytest", pty=True)
+
+
+SAVE_TARGETS = {
+    "sample": "sample.txt",
+    "input": "puzzle_input.txt",
+}
+
+
+@task
+def save(c, target, force=False):
+    """Read stdin and save it as sample.txt (sample) or puzzle_input.txt (input)."""
+    import sys
+    from pathlib import Path
+
+    if target not in SAVE_TARGETS:
+        sys.exit(f"Unknown target: {target} (choose from {', '.join(SAVE_TARGETS)})")
+    path = Path(SAVE_TARGETS[target])
+    if path.exists() and path.stat().st_size > 0 and not force:
+        sys.exit(f"Warning: {path} already exists and is not empty. Use --force to overwrite.")
+    path.write_text(sys.stdin.read())
+    print(f"Saved {path}")
