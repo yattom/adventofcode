@@ -1,3 +1,6 @@
+# Advent of Code puzzle inputs must not be shared
+puzzle_input.txt
+
 # output files in trying
 out
 *.out
