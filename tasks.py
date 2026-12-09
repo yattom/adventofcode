@@ -1,10 +1,17 @@
 from invoke import task
 
 
-@task
-def sample(c):
-    """Run puzzle.py against sample.txt in the current directory."""
-    c.run("python puzzle.py sample.txt", pty=True)
+@task(help={"file": "Read sample.txt instead of stdin."})
+def sample(c, file=False):
+    """Run puzzle.py against stdin (or sample.txt with -f) in the current directory."""
+    if file:
+        c.run("python puzzle.py sample.txt", pty=True)
+        return
+    import io
+    import sys
+
+    data = sys.stdin.read()
+    c.run("python puzzle.py", in_stream=io.StringIO(data))
 
 
 @task
