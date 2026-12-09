@@ -38,3 +38,23 @@ def save(c, target, force=False):
         sys.exit(f"Warning: {path} already exists and is not empty. Use --force to overwrite.")
     path.write_text(sys.stdin.read())
     print(f"Saved {path}")
+
+
+TEMPLATE_FILES = ["puzzle.py", "puzzle_test.py"]
+
+
+@task
+def create(c, day):
+    """Create a directory for the day (e.g. 2026_01) and copy the template files."""
+    import shutil
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).parent
+    target = root / day
+    if target.exists():
+        sys.exit(f"{target} already exists.")
+    target.mkdir()
+    for name in TEMPLATE_FILES:
+        shutil.copy(root / name, target / name)
+    print(f"Created {target}")
