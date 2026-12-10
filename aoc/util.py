@@ -41,6 +41,17 @@ class Pos:
     x: int
     y: int
 
+    def __sub__(self, other)->Vector:
+        return Vector(self.x - other.x, self.y - other.y)
+
+    def __add__(self, other:Vector)->Pos:
+        return Pos(self.x + other.x, self.y + other.y)
+
+@dataclass(frozen=True)
+class Vector:
+    x: int
+    y: int
+
 
 class Grid:
     NESW = [(0, -1), (1, 0), (0, 1), (-1, 0)]
